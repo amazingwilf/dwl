@@ -12,6 +12,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -269,6 +270,7 @@ typedef struct {
 	uint32_t tags;
 	int isfloating;
 	int monitor;
+	const char *floatpos;
 } Rule;
 
 typedef struct {
@@ -667,11 +669,137 @@ applygeom(Client *c)
 	wlr_scene_node_for_each_buffer(&c->scene_surface->node, roundbuffer, c);
 }
 
+/* Spawn rules adapted from Bakkeby's dwm floatpos 6.6.
+ * DWL's geometry already includes both borders, in logical pixels. */
+static void
+floatposaxis(int pos, char p, int size, char s, int origin, int span,
+		int *coord, int *length)
+{
+	int start = *coord, len = *length, end = origin + span;
+	int grid, step, index, anchor;
+
+	switch (p) {
+	case 'A': start = pos; break;
+	case 'a': start += pos; break;
+	case 'X': case 'Y': start = origin + pos; break;
+	case 'x': case 'y': start += pos; break;
+	case 'S': case 'C': case 'Z':
+		if (pos != -1) {
+			anchor = start + (p == 'Z' ? len : p == 'C' ? len / 2 : 0);
+			start = origin + MAX(0, MIN(pos, span));
+			len = abs(anchor - start);
+			s = 0;
+		}
+		break;
+	case 'G':
+		grid = pos > 0 ? pos : 5;
+		if (grid < 2 || !size || len >= span)
+			break;
+		step = span - len;
+		if (s == 'P') {
+			if (size < 1 || size > grid)
+				break;
+			index = size - 1;
+		} else if (s == 'p') {
+			index = (int64_t)MAX(0, MIN(start - origin, step)) * (grid - 1) / step;
+			index = MAX(0, MIN(index + size, grid - 1));
+		} else {
+			break;
+		}
+		start = origin + (int64_t)step * index / (grid - 1);
+		break;
+	}
+
+	switch (s) {
+	case 'A': len = size; break;
+	case 'a': len += size; break;
+	case '%': case 'W': case 'H': case 'w': case 'h':
+		if (s == '%') {
+			if (size <= 0)
+				break;
+			size = (int64_t)span * MIN(size, 100) / 100;
+		} else if (s == 'w' || s == 'h') {
+			size += len;
+		}
+		size = MIN(size, span);
+		if (p == 'S')
+			size = MIN(size, end - start);
+		else if (p == 'C')
+			start -= (size - len) / 2;
+		else if (p == 'Z')
+			start -= size - len;
+		len = size;
+		break;
+	}
+
+	len = MAX(1, len);
+	if (p == '%')
+		start = origin + (int64_t)span * MAX(0, MIN(pos, 100)) / 100 - len / 2;
+	else if (p == 'M' || p == 'm')
+		start = pos - len / 2;
+
+	if (p != 'A' && p != 'a') {
+		len = MIN(len, span);
+		start = MAX(origin, MIN(start, end - len));
+	} else if (s != 'A' && s != 'a') {
+		len = MAX(1, MIN(len, end - start));
+	}
+	*coord = start;
+	*length = len;
+}
+
+static void
+setfloatpos(Client *c, const struct wlr_box *area, const char *spec)
+{
+	int v[4] = {0}, n;
+	char u[4] = {0}, *tail;
+	static const char *const units[] = {"XxAa%SCZGmMWwPp", "YyAa%SCZGmMHhPp",
+		"WwAa%Pp", "HhAa%Pp"};
+
+	if (area->width <= 0 || area->height <= 0)
+		return;
+	for (n = 0; n < 4; n++) {
+		long value;
+		spec += strspn(spec, " \t\r\n");
+		if (!*spec)
+			break;
+		value = strtol(spec, &tail, 10);
+		if (tail == spec || value < -1000000 || value > 1000000
+				|| !*tail || !strchr(units[n], *tail))
+			return;
+		v[n] = value;
+		u[n] = *tail;
+		spec = tail + 1;
+	}
+	if ((n != 2 && n != 4) || spec[strspn(spec, " \t\r\n")])
+		return;
+	if (strchr("WwPp", u[0])) {
+		int grid = u[0] == 'P' || u[0] == 'p';
+		if (n != 2 || !strchr(grid ? "Pp" : "Hh", u[1]))
+			return;
+		v[2] = v[0], v[3] = v[1];
+		u[2] = u[0], u[3] = u[1];
+		v[0] = v[1] = grid ? 0 : -1;
+		u[0] = u[1] = grid ? 'G' : 'C';
+	} else if (strchr("HhPp", u[1])) {
+		return;
+	}
+	if (u[0] == 'm' || u[0] == 'M')
+		v[0] = (int)cursor->x;
+	if (u[1] == 'm' || u[1] == 'M')
+		v[1] = (int)cursor->y;
+
+	floatposaxis(v[0], u[0], v[2], u[2], area->x, area->width,
+			&c->geom.x, &c->geom.width);
+	floatposaxis(v[1], u[1], v[3], u[3], area->y, area->height,
+			&c->geom.y, &c->geom.height);
+}
+
 void
 applyrules(Client *c)
 {
 	/* rule matching */
-	const char *appid, *title;
+	const char *appid, *title, *floatpos = NULL;
 	uint32_t newtags = 0;
 	int i;
 	const Rule *r;
@@ -684,6 +812,8 @@ applyrules(Client *c)
 		if ((!r->title || strstr(title, r->title))
 				&& (!r->id || strstr(appid, r->id))) {
 			c->isfloating = r->isfloating;
+			if (r->floatpos)
+				floatpos = r->floatpos;
 			newtags |= r->tags;
 			i = 0;
 			wl_list_for_each(m, &mons, link) {
@@ -694,6 +824,9 @@ applyrules(Client *c)
 	}
 
 	c->isfloating |= client_is_float_type(c);
+	/* Skip the initial XDG scale probe. setmon performs the first resize. */
+	if (floatpos && mon && c->isfloating && !c->isfullscreen && client_surface(c)->mapped)
+		setfloatpos(c, &mon->w, floatpos);
 	setmon(c, mon, newtags);
 }
 
@@ -701,11 +834,16 @@ void
 arrange(Monitor *m)
 {
 	Client *c;
+	const Layout *layout = m->lt[m->sellt];
+	unsigned int visible = 0, bw;
+	int hide;
 
 	if (!m->wlr_output->enabled)
 		return;
 
 	wl_list_for_each(c, &clients, link) {
+		if (smartborders && VISIBLEON(c, m))
+			visible++;
 		if (c->mon == m)
 			client_set_suspended(c, !VISIBLEON(c, m)
 					&& (!c->image_capture_source
@@ -714,8 +852,26 @@ arrange(Monitor *m)
 
 	strncpy(m->ltsymbol, m->lt[m->sellt]->symbol, LENGTH(m->ltsymbol));
 
-	if (m->lt[m->sellt]->arrange)
-		m->lt[m->sellt]->arrange(m);
+	/* Count floating clients too. Only a sole tiled client can lose its border. */
+	if (smartborders) {
+		hide = layout->arrange
+        		&& (layout->arrange == monocle
+            || (smartborders == 1 && visible == 1));
+		wl_list_for_each(c, &clients, link) {
+			if (!VISIBLEON(c, m) || c->isfullscreen)
+				continue;
+			bw = hide && !c->isfloating ? 0 : borderpx;
+			if (bw == c->bw)
+				continue;
+			c->bw = bw;
+			/* Floating clients are skipped by the layout's resize pass. */
+			if (c->isfloating || !layout->arrange)
+				resize(c, c->geom, 0);
+		}
+	}
+
+	if (layout->arrange)
+		layout->arrange(m);
 
 	transactionschedule();
 }
@@ -2028,6 +2184,16 @@ dirtomon(enum wlr_direction dir)
 	return selmon;
 }
 
+static const float *
+clientbordercolor(const Client *c, int focused)
+{
+	if (c->isurgent)
+		return urgentcolor;
+	if (c->isfloating)
+		return focused ? floatfocuscolor : floatbordercolor;
+	return focused ? focuscolor : bordercolor;
+}
+
 void
 focusclient(Client *c, LayerSurface *l, int lift)
 {
@@ -2063,7 +2229,7 @@ focusclient(Client *c, LayerSurface *l, int lift)
 		 * handling a drag operation */
 		if (!(old_l && old_l->layer_surface->current.keyboard_interactive == ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE)
 				&& !seat->drag)
-			client_set_border_color(c, focuscolor);
+			client_set_border_color(c, clientbordercolor(c, 1));
 	}
 
 	/* If an overlay is focused, don't focus or activate the client,
@@ -2079,7 +2245,7 @@ focusclient(Client *c, LayerSurface *l, int lift)
 	if (focused_client && focused_client != c && !(c && client_is_unmanaged(c))) {
 		struct wlr_surface *s = client_surface(focused_client);
 		if (c)
-			client_set_border_color(focused_client, bordercolor);
+			client_set_border_color(focused_client, clientbordercolor(focused_client, 0));
 		if (s && s->mapped)
 			client_activate_surface(s, 0);
 		focused_client = NULL;
@@ -2433,6 +2599,7 @@ mapnotify(struct wl_listener *listener, void *data)
 	Client *p = NULL;
 	Client *w, *c = wl_container_of(listener, c, map);
 	Monitor *m;
+	int i;
 
 	struct wlr_ext_foreign_toplevel_handle_v1_state foreign_toplevel_state = {
 		.app_id = client_get_appid(c),
@@ -2461,7 +2628,7 @@ mapnotify(struct wl_listener *listener, void *data)
 	}
 
 	c->border = wlr_scene_rect_create(c->scene, 0, 0,
-			c->isurgent ? urgentcolor : bordercolor);
+			clientbordercolor(c, 0));
 	c->border->node.data = c;
 	c->shadow = wlr_scene_shadow_create(c->scene, 0, 0, 0, shadow_sigma, shadow_color);
 	wlr_scene_node_set_position(&c->shadow->node, -shadow_sigma, -shadow_sigma);
@@ -2469,6 +2636,9 @@ mapnotify(struct wl_listener *listener, void *data)
 	c->blur = wlr_scene_blur_create(c->scene, 0, 0);
 	wlr_scene_node_lower_to_bottom(&c->blur->node);
 
+	/* A remapped client may have been borderless on its previous tag. */
+	if (smartborders && !c->isfullscreen)
+		c->bw = borderpx;
 	/* Initialize client geometry with room for border */
 	c->geom.width += 2 * c->bw;
 	c->geom.height += 2 * c->bw;
@@ -2481,7 +2651,18 @@ mapnotify(struct wl_listener *listener, void *data)
 	}
 
 	/* Insert this client into client lists. */
-	wl_list_insert(&clients, &c->link);
+	i = 0;
+	wl_list_for_each(w, &clients, link) {
+		if (!VISIBLEON(w, selmon) || w->isfloating)
+			continue;
+		p = w;
+		if (++i >= selmon->nmaster)
+			break;
+	}
+	if (i > 0)
+		wl_list_insert(&p->link, &c->link);
+	else
+		wl_list_insert(&clients, &c->link);
 	wl_list_insert(&fstack, &c->flink);
 
 	c->foreign_toplevel_handle = wlr_ext_foreign_toplevel_handle_v1_create(
@@ -3135,6 +3316,8 @@ setfloating(Client *c, int floating)
 	c->isfloating = floating;
 	if (!c->mon || !client_surface(c)->mapped)
 		return;
+	/* Rules and toggles can change floating state without a focus event. */
+	client_set_border_color(c, clientbordercolor(c, c == focused_client));
 	/* If in floating layout do not change the client's layer */
 	if (c->mon->lt[c->mon->sellt]->arrange)
 		arrange(c->mon);
@@ -3637,9 +3820,16 @@ void
 togglefloating(const Arg *arg)
 {
 	Client *sel = focustop(selmon);
-	/* return if fullscreen */
-	if (sel && !sel->isfullscreen)
-		setfloating(sel, !sel->isfloating);
+	const char *spec = floatposdefault;
+
+	if (!sel || sel->isfullscreen)
+		return;
+
+	setfloating(sel, !sel->isfloating);
+	if (sel->isfloating && sel->mon && spec && *spec) {
+		setfloatpos(sel, &sel->mon->w, spec);
+		resize(sel, sel->geom, 0);
+	}
 }
 
 void
@@ -4236,8 +4426,8 @@ sethints(struct wl_listener *listener, void *data)
 	c->isurgent = xcb_icccm_wm_hints_get_urgency(c->surface.xwayland->hints);
 	printstatus();
 
-	if (c->isurgent && surface && surface->mapped)
-		client_set_border_color(c, urgentcolor);
+	if (surface && surface->mapped)
+		client_set_border_color(c, clientbordercolor(c, c == focused_client));
 }
 
 void

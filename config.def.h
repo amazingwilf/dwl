@@ -4,19 +4,24 @@
                         ((hex >> 8) & 0xFF) / 255.0f, \
                         (hex & 0xFF) / 255.0f }
 /* appearance */
-static const int sloppyfocus               = 1;  /* focus follows mouse */
+/* Hide the border of a lone tiled client. 0 = off, 1 = all tiling layouts, 2 = monocle only. */
+static const int smartborders              = 1;
+static const int sloppyfocus               = 0;  /* focus follows mouse */
 static const int bypass_surface_visibility = 0;  /* 1 means idle inhibitors will disable idle tracking even if it's surface isn't visible  */
-static const int smartgaps                  = 0;  /* no outer gaps for a single tiled client */
+static const char *floatposdefault          = "50% 50% 75% 75%";
+static const int smartgaps                  = 1;  /* no outer gaps for a single tiled client */
 static const int monoclegaps                = 0;  /* respect outer gaps in monocle */
 static const unsigned int gappih            = 10; /* horizontal inner gap (between rows) */
 static const unsigned int gappiv            = 10; /* vertical inner gap (between columns) */
 static const unsigned int gappoh            = 10; /* horizontal outer gap (top/bottom) */
 static const unsigned int gappov            = 10; /* vertical outer gap (left/right) */
-static const unsigned int borderpx         = 1;  /* border pixel of windows */
+static const unsigned int borderpx         = 3;  /* border pixel of windows */
 static const unsigned int snap             = 32; /* snap pixel */
 static const float rootcolor[]             = COLOR(0x222222ff);
 static const float bordercolor[]           = COLOR(0x444444ff);
-static const float focuscolor[]            = COLOR(0x61AFEFFF);
+static const float focuscolor[]            = COLOR(0x61afefff);
+static const float floatbordercolor[]      = COLOR(0x444444ff); /* unfocused floating */
+static const float floatfocuscolor[]       = COLOR(0xc678ddff); /* focused floating */
 static const float urgentcolor[]           = COLOR(0xff0000ff);
 static const float fullscreen_bg[]         = {0.0f, 0.0f, 0.0f, 1.0f}; /* You can also use glsl colors */
 static const char *cursor_theme            = "Mocu-White-Right";
@@ -46,10 +51,14 @@ static const char *const autostart[] = {
 };
 
 static const Rule rules[] = {
-	/* app_id             title       tags mask     isfloating   monitor */
-	{ "Gimp_EXAMPLE",     NULL,       0,            1,           -1 }, /* Start on currently visible tags floating, not tiled */
-	{ "firefox_EXAMPLE",  NULL,       1 << 8,       0,           -1 }, /* Start on ONLY tag "9" */
-    /* default/example rule: can be changed but cannot be eliminated; at least one rule must exist */
+/* Optional final floatpos field, in logical pixels including borders.
+ * Percent positions specify the centre within the usable monitor area.
+ * The last non-NULL specification wins for matching floating clients. */
+	/* { "my-app", NULL, 0, 1, -1, "50% 50% 80% 70%" }, */
+	/* { "my-app", NULL, 0, 1, -1, "20X 30Y 800W 600H" }, */
+	/* app_id             title       tags mask     isfloating   monitor  floatpos */
+	{ "nwg-look",         NULL,       0,            1,           -1,      "50% 50% 80% 80%" }, /* Start on currently visible tags floating, not tiled */
+	{ "firefox",          NULL,       1 << 1,       0,           -1,      NULL }, /* Start on ONLY tag "9" */
 };
 
 /* layout(s) */
@@ -157,8 +166,8 @@ static const char *menucmd[] = { "wmenu-run", NULL };
 
 static const Key keys[] = {
 	/* modifier                  key                  function          argument */
-	{ MODKEY,                    XKB_KEY_p,           spawn,            {.v = menucmd} },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_Return,      spawn,            {.v = termcmd} },
+	{ MODKEY,                    XKB_KEY_space,       spawn,            {.v = menucmd} },
+	{ MODKEY,                    XKB_KEY_Return,      spawn,            {.v = termcmd} },
 	{ MODKEY,                    XKB_KEY_b,           togglebar,        {0} },
 	{ MODKEY,                    XKB_KEY_j,           focusstack,       {.i = +1} },
 	{ MODKEY,                    XKB_KEY_k,           focusstack,       {.i = -1} },
@@ -186,9 +195,7 @@ static const Key keys[] = {
 	{ MODKEY|WLR_MODIFIER_CTRL, XKB_KEY_n, incovgaps, {.i = -1} },
 	{ MODKEY|WLR_MODIFIER_CTRL, XKB_KEY_0, togglegaps, {0} },
 	{ MODKEY|WLR_MODIFIER_CTRL|WLR_MODIFIER_SHIFT, XKB_KEY_0, defaultgaps, {0} },
-	{ MODKEY,                    XKB_KEY_Return,      zoom,             {0} },
-	{ MODKEY,                    XKB_KEY_Tab,         view,             {0} },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_c,           killclient,       {0} },
+	{ MODKEY,                    XKB_KEY_q,           killclient,       {0} },
 	{ MODKEY,                    XKB_KEY_t,           setlayout,        {.v = &layouts[0]} },
 	{ MODKEY,                    XKB_KEY_f,           setlayout,        {.v = &layouts[1]} },
 	{ MODKEY,                    XKB_KEY_m,           setlayout,        {.v = &layouts[2]} },
@@ -203,15 +210,10 @@ static const Key keys[] = {
 	{ MODKEY|WLR_MODIFIER_SHIFT,  XKB_KEY_g,            setlayout,        {.v = &layouts[11]} },
 	{ MODKEY,                     XKB_KEY_c,            setlayout,        {.v = &layouts[12]} },
 	{ MODKEY,                     XKB_KEY_v,            setlayout,        {.v = &layouts[13]} },
-	{ MODKEY,                    XKB_KEY_space,       setlayout,        {0} },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_space,       togglefloating,   {0} },
 	{ MODKEY,                    XKB_KEY_e,           togglefullscreen, {0} },
 	{ MODKEY,                    XKB_KEY_0,           view,             {.ui = ~0} },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_0,           tag,              {.ui = ~0} },
-	{ MODKEY,                    XKB_KEY_comma,       focusmon,         {.i = WLR_DIRECTION_LEFT} },
-	{ MODKEY,                    XKB_KEY_period,      focusmon,         {.i = WLR_DIRECTION_RIGHT} },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_comma,       tagmon,           {.i = WLR_DIRECTION_LEFT} },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_period,      tagmon,           {.i = WLR_DIRECTION_RIGHT} },
 	TAGKEYS(                     XKB_KEY_1,           0),
 	TAGKEYS(                     XKB_KEY_2,           1),
 	TAGKEYS(                     XKB_KEY_3,           2),
