@@ -38,6 +38,13 @@ static const struct blur_data blur_data    = { .num_passes = 2, .radius = 5, .no
  
 
 
+enum {
+    VIEW_L = -1,
+    VIEW_R = 1,
+    SHIFT_L = -2,
+    SHIFT_R = 2,
+} RotateTags;
+
 /* tagging - TAGCOUNT must be no greater than 31 */
 #define TAGCOUNT (9)
 
@@ -46,7 +53,8 @@ static int log_level = WLR_ERROR;
 
 /* Autostart */
 static const char *const autostart[] = {
-	"swaybg", "-i", "/usr/share/backgrounds/image36.png", "-m", "fill", NULL,
+	"swaybg", "-i", "/usr/share/backgrounds/image18.png", "-m", "fill", NULL,
+	"waybar", NULL,
 	NULL /* terminate */
 };
 
@@ -56,29 +64,30 @@ static const Rule rules[] = {
  * The last non-NULL specification wins for matching floating clients. */
 	/* { "my-app", NULL, 0, 1, -1, "50% 50% 80% 70%" }, */
 	/* { "my-app", NULL, 0, 1, -1, "20X 30Y 800W 600H" }, */
-	/* app_id             title       tags mask     isfloating   monitor  floatpos */
-	{ "nwg-look",         NULL,       0,            1,           -1,      "50% 50% 80% 80%" }, /* Start on currently visible tags floating, not tiled */
-	{ "firefox",          NULL,       1 << 1,       0,           -1,      NULL }, /* Start on ONLY tag "9" */
+	/* app_id             title       tags mask     isfloating   monitor  floatpos            scratchkey*/
+	{ "nwg-look",         NULL,       0,            1,           -1,      "50% 50% 80% 80%",  0 }, 
+	{ "firefox",          NULL,       1 << 1,       0,           -1,      NULL,               0 }, 
+	{ "spterm",           NULL,       0,            1,           -1,      "50% 50% 80% 80%",  't' }, 
 };
 
 /* layout(s) */
 #define FORCE_VSPLIT 1 /* nrowgrid: two clients side by side */
 static const Layout layouts[] = {
 	/* symbol     arrange function */
-	{ "[]=",      tile },
-	{ "><>",      NULL },    /* no layout function means floating behavior */
-	{ "[M]",      monocle },
-	{ "[@]",      spiral },
-	{ "[\\]",     dwindle },
-	{ "D[]",      deck },
-	{ "TTT",      bstack },
-	{ "===",      bstackhoriz },
-	{ "HHH",      grid },
-	{ "###",      nrowgrid },
-	{ "---",      horizgrid },
-	{ ":::",      gaplessgrid },
-	{ "|M|",      centeredmaster },
-	{ ">M>",      centeredfloatingmaster },
+	{ "\ue000",      tile },
+	{ "\ue00E",      NULL },    /* no layout function means floating behavior */
+	{ "\ue001",      monocle },
+	{ "\ue003",      spiral },
+	{ "\ue004",      dwindle },
+	{ "\ue002",      deck },
+	{ "\ue00C",      bstack },
+	{ "\ue00D",      bstackhoriz },
+	{ "\ue005",      grid },
+	{ "\ue008",      nrowgrid },
+	{ "\ue009",      horizgrid },
+	{ "\ue00A",      gaplessgrid },
+	{ "\ue006",      centeredmaster },
+	{ "\ue007",      centeredfloatingmaster },
 };
 
 /* monitors */
@@ -163,12 +172,16 @@ static const enum libinput_config_tap_button_map button_map = LIBINPUT_CONFIG_TA
 /* commands */
 static const char *termcmd[] = { "foot", NULL };
 static const char *menucmd[] = { "wmenu-run", NULL };
+static const char *togglebarcmd[] = { "pkill", "-SIGUSR1", "-x", "waybar", NULL };
+
+static const char *sptermcmd[] = { "t", "foot", "-a", "spterm", NULL };
 
 static const Key keys[] = {
 	/* modifier                  key                  function          argument */
 	{ MODKEY,                    XKB_KEY_space,       spawn,            {.v = menucmd} },
 	{ MODKEY,                    XKB_KEY_Return,      spawn,            {.v = termcmd} },
-	{ MODKEY,                    XKB_KEY_b,           togglebar,        {0} },
+	{ MODKEY,                    XKB_KEY_grave,      togglescratch,  {.v = sptermcmd } },
+	{ MODKEY,                    XKB_KEY_b,           spawn,            {.v = togglebarcmd } },
 	{ MODKEY,                    XKB_KEY_j,           focusstack,       {.i = +1} },
 	{ MODKEY,                    XKB_KEY_k,           focusstack,       {.i = -1} },
 	{ MODKEY,                    XKB_KEY_i,           incnmaster,       {.i = +1} },
@@ -210,6 +223,10 @@ static const Key keys[] = {
 	{ MODKEY|WLR_MODIFIER_SHIFT,  XKB_KEY_g,            setlayout,        {.v = &layouts[11]} },
 	{ MODKEY,                     XKB_KEY_c,            setlayout,        {.v = &layouts[12]} },
 	{ MODKEY,                     XKB_KEY_v,            setlayout,        {.v = &layouts[13]} },
+	{ MODKEY,                    XKB_KEY_Left,          rotatetags,     {.i = VIEW_L} },
+	{ MODKEY,                    XKB_KEY_Right,          rotatetags,     {.i = VIEW_R} },
+	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_Left,          rotatetags,     {.i = SHIFT_L} },
+	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_Right,          rotatetags,     {.i = SHIFT_R} },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_space,       togglefloating,   {0} },
 	{ MODKEY,                    XKB_KEY_e,           togglefullscreen, {0} },
 	{ MODKEY,                    XKB_KEY_0,           view,             {.ui = ~0} },

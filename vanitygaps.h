@@ -268,8 +268,8 @@ monocle(Monitor *m)
 		if (istiled(c, m))
 			resize(c, monoclegaps ? g.area : m->w, 0);
 	}
-	if (g.n)
-		snprintf(m->ltsymbol, LENGTH(m->ltsymbol), "[%d]", g.n);
+	// if (g.n)
+	// 	snprintf(m->ltsymbol, LENGTH(m->ltsymbol), "[%d]", g.n);
 	if ((c = focustop(m)))
 		wlr_scene_node_raise_to_top(&c->scene->node);
 }
