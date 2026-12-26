@@ -1,0 +1,22 @@
+--- a/dwl.c
++++ b/dwl.c
+@@ -3913,9 +3913,16 @@
+ togglefloating(const Arg *arg)
+ {
+ 	Client *sel = focustop(selmon);
+-	/* return if fullscreen */
+-	if (sel && !sel->isfullscreen)
+-		setfloating(sel, !sel->isfloating);
++	const char *spec = floatposdefault;
++
++	if (!sel || sel->isfullscreen)
++		return;
++
++	setfloating(sel, !sel->isfloating);
++	if (sel->isfloating && sel->mon && spec && *spec) {
++		setfloatpos(sel, &sel->mon->w, spec);
++		resize(sel, sel->geom, 0);
++	}
+ }
+ 
+ void

@@ -1,0 +1,68 @@
+--- a/config.def.h
++++ b/config.def.h
+@@ -4,6 +4,8 @@
+                         ((hex >> 8) & 0xFF) / 255.0f, \
+                         (hex & 0xFF) / 255.0f }
+ /* appearance */
++/* Hide the border of a lone tiled client. 0 = off, 1 = all tiling layouts, 2 = monocle only. */
++static const int smartborders              = 1;
+ static const int sloppyfocus               = 0;  /* focus follows mouse */
+ static const int bypass_surface_visibility = 0;  /* 1 means idle inhibitors will disable idle tracking even if it's surface isn't visible  */
+ static const int smartgaps                 = 0;  /* 1 means no outer gap when there is only one window */
+--- a/dwl.c
++++ b/dwl.c
+@@ -825,11 +825,16 @@
+ arrange(Monitor *m)
+ {
+ 	Client *c;
++	const Layout *layout = m->lt[m->sellt];
++	unsigned int visible = 0, bw;
++	int hide;
+ 
+ 	if (!m->wlr_output->enabled)
+ 		return;
+ 
+ 	wl_list_for_each(c, &clients, link) {
++		if (smartborders && VISIBLEON(c, m))
++			visible++;
+ 		if (c->mon == m)
+ 			client_set_suspended(c, !VISIBLEON(c, m)
+ 					&& (!c->image_capture_source
+@@ -838,8 +843,25 @@
+ 
+ 	strncpy(m->ltsymbol, m->lt[m->sellt]->symbol, LENGTH(m->ltsymbol));
+ 
+-	if (m->lt[m->sellt]->arrange)
+-		m->lt[m->sellt]->arrange(m);
++	/* Count floating clients too. Only a sole tiled client can lose its border. */
++	if (smartborders) {
++		hide = visible == 1 && layout->arrange
++				&& (smartborders == 1 || (smartborders == 2 && layout->arrange == monocle));
++		wl_list_for_each(c, &clients, link) {
++			if (!VISIBLEON(c, m) || c->isfullscreen)
++				continue;
++			bw = hide && !c->isfloating ? 0 : borderpx;
++			if (bw == c->bw)
++				continue;
++			c->bw = bw;
++			/* Floating clients are skipped by the layout's resize pass. */
++			if (c->isfloating || !layout->arrange)
++				resize(c, c->geom, 0);
++		}
++	}
++
++	if (layout->arrange)
++		layout->arrange(m);
+ 
+ 	transactionschedule();
+ }
+@@ -2691,6 +2713,9 @@
+ 	c->blur = wlr_scene_blur_create(c->scene, 0, 0);
+ 	wlr_scene_node_lower_to_bottom(&c->blur->node);
+ 
++	/* A remapped client may have been borderless on its previous tag. */
++	if (smartborders && !c->isfullscreen)
++		c->bw = borderpx;
+ 	/* Initialize client geometry with room for border */
+ 	c->geom.width += 2 * c->bw;
+ 	c->geom.height += 2 * c->bw;

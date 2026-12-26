@@ -1,0 +1,197 @@
+--- a/dwl.c
++++ b/dwl.c
+@@ -12,6 +12,7 @@
+ #include <signal.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <sys/wait.h>
+ #include <time.h>
+ #include <unistd.h>
+@@ -271,6 +272,7 @@
+ 	uint32_t tags;
+ 	int isfloating;
+ 	int monitor;
++	const char *floatpos;
+ } Rule;
+ 
+ typedef struct {
+@@ -656,11 +658,137 @@
+ 	wlr_scene_node_for_each_buffer(&c->scene_surface->node, roundbuffer, c);
+ }
+ 
++/* Spawn rules adapted from Bakkeby's dwm floatpos 6.6.
++ * DWL's geometry already includes both borders, in logical pixels. */
++static void
++floatposaxis(int pos, char p, int size, char s, int origin, int span,
++		int *coord, int *length)
++{
++	int start = *coord, len = *length, end = origin + span;
++	int grid, step, index, anchor;
++
++	switch (p) {
++	case 'A': start = pos; break;
++	case 'a': start += pos; break;
++	case 'X': case 'Y': start = origin + pos; break;
++	case 'x': case 'y': start += pos; break;
++	case 'S': case 'C': case 'Z':
++		if (pos != -1) {
++			anchor = start + (p == 'Z' ? len : p == 'C' ? len / 2 : 0);
++			start = origin + MAX(0, MIN(pos, span));
++			len = abs(anchor - start);
++			s = 0;
++		}
++		break;
++	case 'G':
++		grid = pos > 0 ? pos : 5;
++		if (grid < 2 || !size || len >= span)
++			break;
++		step = span - len;
++		if (s == 'P') {
++			if (size < 1 || size > grid)
++				break;
++			index = size - 1;
++		} else if (s == 'p') {
++			index = (int64_t)MAX(0, MIN(start - origin, step)) * (grid - 1) / step;
++			index = MAX(0, MIN(index + size, grid - 1));
++		} else {
++			break;
++		}
++		start = origin + (int64_t)step * index / (grid - 1);
++		break;
++	}
++
++	switch (s) {
++	case 'A': len = size; break;
++	case 'a': len += size; break;
++	case '%': case 'W': case 'H': case 'w': case 'h':
++		if (s == '%') {
++			if (size <= 0)
++				break;
++			size = (int64_t)span * MIN(size, 100) / 100;
++		} else if (s == 'w' || s == 'h') {
++			size += len;
++		}
++		size = MIN(size, span);
++		if (p == 'S')
++			size = MIN(size, end - start);
++		else if (p == 'C')
++			start -= (size - len) / 2;
++		else if (p == 'Z')
++			start -= size - len;
++		len = size;
++		break;
++	}
++
++	len = MAX(1, len);
++	if (p == '%')
++		start = origin + (int64_t)span * MAX(0, MIN(pos, 100)) / 100 - len / 2;
++	else if (p == 'M' || p == 'm')
++		start = pos - len / 2;
++
++	if (p != 'A' && p != 'a') {
++		len = MIN(len, span);
++		start = MAX(origin, MIN(start, end - len));
++	} else if (s != 'A' && s != 'a') {
++		len = MAX(1, MIN(len, end - start));
++	}
++	*coord = start;
++	*length = len;
++}
++
++static void
++setfloatpos(Client *c, const struct wlr_box *area, const char *spec)
++{
++	int v[4] = {0}, n;
++	char u[4] = {0}, *tail;
++	static const char *const units[] = {"XxAa%SCZGmMWwPp", "YyAa%SCZGmMHhPp",
++		"WwAa%Pp", "HhAa%Pp"};
++
++	if (area->width <= 0 || area->height <= 0)
++		return;
++	for (n = 0; n < 4; n++) {
++		long value;
++		spec += strspn(spec, " \t\r\n");
++		if (!*spec)
++			break;
++		value = strtol(spec, &tail, 10);
++		if (tail == spec || value < -1000000 || value > 1000000
++				|| !*tail || !strchr(units[n], *tail))
++			return;
++		v[n] = value;
++		u[n] = *tail;
++		spec = tail + 1;
++	}
++	if ((n != 2 && n != 4) || spec[strspn(spec, " \t\r\n")])
++		return;
++	if (strchr("WwPp", u[0])) {
++		int grid = u[0] == 'P' || u[0] == 'p';
++		if (n != 2 || !strchr(grid ? "Pp" : "Hh", u[1]))
++			return;
++		v[2] = v[0], v[3] = v[1];
++		u[2] = u[0], u[3] = u[1];
++		v[0] = v[1] = grid ? 0 : -1;
++		u[0] = u[1] = grid ? 'G' : 'C';
++	} else if (strchr("HhPp", u[1])) {
++		return;
++	}
++	if (u[0] == 'm' || u[0] == 'M')
++		v[0] = (int)cursor->x;
++	if (u[1] == 'm' || u[1] == 'M')
++		v[1] = (int)cursor->y;
++
++	floatposaxis(v[0], u[0], v[2], u[2], area->x, area->width,
++			&c->geom.x, &c->geom.width);
++	floatposaxis(v[1], u[1], v[3], u[3], area->y, area->height,
++			&c->geom.y, &c->geom.height);
++}
++
+ void
+ applyrules(Client *c)
+ {
+ 	/* rule matching */
+-	const char *appid, *title;
++	const char *appid, *title, *floatpos = NULL;
+ 	uint32_t newtags = 0;
+ 	int i;
+ 	const Rule *r;
+@@ -673,6 +801,8 @@
+ 		if ((!r->title || strstr(title, r->title))
+ 				&& (!r->id || strstr(appid, r->id))) {
+ 			c->isfloating = r->isfloating;
++			if (r->floatpos)
++				floatpos = r->floatpos;
+ 			newtags |= r->tags;
+ 			i = 0;
+ 			wl_list_for_each(m, &mons, link) {
+@@ -683,6 +813,9 @@
+ 	}
+ 
+ 	c->isfloating |= client_is_float_type(c);
++	/* Skip the initial XDG scale probe. setmon performs the first resize. */
++	if (floatpos && mon && c->isfloating && !c->isfullscreen && client_surface(c)->mapped)
++		setfloatpos(c, &mon->w, floatpos);
+ 	setmon(c, mon, newtags);
+ 	Arg a = {.ui = c->tags};
+ 	view(&a);
+--- a/config.def.h
++++ b/config.def.h
+@@ -51,10 +51,15 @@
+ 	NULL /* terminate */
+ };
+ 
++/* Optional final floatpos field, in logical pixels including borders.
++ * Percent positions specify the centre within the usable monitor area.
++ * The last non-NULL specification wins for matching floating clients. */
+ static const Rule rules[] = {
+-	/* app_id             title       tags mask     isfloating   monitor */
+-	{ "Gimp_EXAMPLE",     NULL,       0,            1,           -1 }, /* Start on currently visible tags floating, not tiled */
+-	{ "firefox",          NULL,       1 << 1,       0,           -1 }, /* Start on ONLY tag "9" */
++	/* { "my-app", NULL, 0, 1, -1, "50% 50% 80% 70%" }, */
++	/* { "my-app", NULL, 0, 1, -1, "20X 30Y 800W 600H" }, */
++	/* app_id             title       tags mask     isfloating   monitor  floatpos */
++	{ "Gimp_EXAMPLE",     NULL,       0,            1,           -1,      NULL }, /* Start on currently visible tags floating, not tiled */
++	{ "firefox",          NULL,       1 << 1,       0,           -1,      NULL }, /* Start on ONLY tag "9" */
+     /* default/example rule: can be changed but cannot be eliminated; at least one rule must exist */
+ };
+ 

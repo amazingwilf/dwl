@@ -1,0 +1,77 @@
+--- a/config.def.h
++++ b/config.def.h
+@@ -19,6 +19,8 @@
+ static const float rootcolor[]             = COLOR(0x00000000);
+ static const float bordercolor[]           = COLOR(0x444444ff);
+ static const float focuscolor[]            = COLOR(0x61AFEFFF);
++static const float floatbordercolor[]      = COLOR(0xA86A24FF); /* unfocused floating */
++static const float floatfocuscolor[]       = COLOR(0xFFBF47FF); /* focused floating */
+ static const float urgentcolor[]           = COLOR(0xff0000ff);
+ static const float fullscreen_bg[]         = {0.0f, 0.0f, 0.0f, 1.0f}; /* You can also use glsl colors */
+ static const char *cursor_theme            = "Bibata-Modern-Ice";
+--- a/dwl.c
++++ b/dwl.c
+@@ -2176,6 +2176,16 @@
+ 	return selmon;
+ }
+ 
++static const float *
++clientbordercolor(const Client *c, int focused)
++{
++	if (c->isurgent)
++		return urgentcolor;
++	if (c->isfloating)
++		return focused ? floatfocuscolor : floatbordercolor;
++	return focused ? focuscolor : bordercolor;
++}
++
+ void
+ focusclient(Client *c, LayerSurface *l, int lift)
+ {
+@@ -2211,7 +2221,7 @@
+ 		 * handling a drag operation */
+ 		if (!(old_l && old_l->layer_surface->current.keyboard_interactive == ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE)
+ 				&& !seat->drag)
+-			client_set_border_color(c, focuscolor);
++			client_set_border_color(c, clientbordercolor(c, 1));
+ 	}
+ 
+ 	/* If an overlay is focused, don't focus or activate the client,
+@@ -2227,7 +2237,7 @@
+ 	if (focused_client && focused_client != c && !(c && client_is_unmanaged(c))) {
+ 		struct wlr_surface *s = client_surface(focused_client);
+ 		if (c)
+-			client_set_border_color(focused_client, bordercolor);
++			client_set_border_color(focused_client, clientbordercolor(focused_client, 0));
+ 		if (s && s->mapped)
+ 			client_activate_surface(s, 0);
+ 		focused_client = NULL;
+@@ -2705,7 +2715,7 @@
+ 	}
+ 
+ 	c->border = wlr_scene_rect_create(c->scene, 0, 0,
+-			c->isurgent ? urgentcolor : bordercolor);
++			clientbordercolor(c, 0));
+ 	c->border->node.data = c;
+ 	c->shadow = wlr_scene_shadow_create(c->scene, 0, 0, 0, shadow_sigma, shadow_color);
+ 	wlr_scene_node_set_position(&c->shadow->node, -shadow_sigma, -shadow_sigma);
+@@ -3384,6 +3394,8 @@
+ 	c->isfloating = floating;
+ 	if (!c->mon || !client_surface(c)->mapped)
+ 		return;
++	/* Rules and toggles can change floating state without a focus event. */
++	client_set_border_color(c, clientbordercolor(c, c == focused_client));
+ 	/* If in floating layout do not change the client's layer */
+ 	if (c->mon->lt[c->mon->sellt]->arrange)
+ 		arrange(c->mon);
+@@ -4579,8 +4591,8 @@
+ 	c->isurgent = xcb_icccm_wm_hints_get_urgency(c->surface.xwayland->hints);
+ 	printstatus();
+ 
+-	if (c->isurgent && surface && surface->mapped)
+-		client_set_border_color(c, urgentcolor);
++	if (surface && surface->mapped)
++		client_set_border_color(c, clientbordercolor(c, c == focused_client));
+ }
+ 
+ void
