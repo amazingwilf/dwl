@@ -15,17 +15,20 @@ static const unsigned int gappih            = 10; /* horizontal inner gap (betwe
 static const unsigned int gappiv            = 10; /* vertical inner gap (between columns) */
 static const unsigned int gappoh            = 10; /* horizontal outer gap (top/bottom) */
 static const unsigned int gappov            = 10; /* vertical outer gap (left/right) */
-static const unsigned int borderpx         = 3;  /* border pixel of windows */
+static const unsigned int borderpx         = 2;  /* border pixel of windows */
 static const unsigned int snap             = 32; /* snap pixel */
 static const float rootcolor[]             = COLOR(0x222222ff);
 static const float bordercolor[]           = COLOR(0x444444ff);
 static const float focuscolor[]            = COLOR(0x61afefff);
 static const float floatbordercolor[]      = COLOR(0x444444ff); /* unfocused floating */
 static const float floatfocuscolor[]       = COLOR(0xc678ddff); /* focused floating */
+static const float scratchfocuscolor[]     = COLOR(0x98c379ff); /* focused scratchpad */
 static const float urgentcolor[]           = COLOR(0xff0000ff);
 static const float fullscreen_bg[]         = {0.0f, 0.0f, 0.0f, 1.0f}; /* You can also use glsl colors */
 static const char *cursor_theme            = "Mocu-White-Right";
-static const char cursor_size[]            = "36"; /* Make sure it's a valid integer, otherwise things will break */
+static const char cursor_size[]            = "30"; /* Make sure it's a valid integer, otherwise things will break */
+static int enableautoswallow = 1; /* enables autoswallowing newly spawned clients */
+static float swallowborder = 1.0f; /* add this multiplied by borderpx to border when a client is swallowed */
 
 /* rounded corners, shadows and blur, see scenefx */
 static const int corner_radius             = 8;  /* radius of the corners of window contents, 0 disables them */
@@ -64,10 +67,11 @@ static const Rule rules[] = {
  * The last non-NULL specification wins for matching floating clients. */
 	/* { "my-app", NULL, 0, 1, -1, "50% 50% 80% 70%" }, */
 	/* { "my-app", NULL, 0, 1, -1, "20X 30Y 800W 600H" }, */
-	/* app_id             title       tags mask     isfloating   monitor  floatpos            scratchkey*/
-	{ "nwg-look",         NULL,       0,            1,           -1,      "50% 50% 80% 80%",  0 }, 
-	{ "firefox",          NULL,       1 << 1,       0,           -1,      NULL,               0 }, 
-	{ "spterm",           NULL,       0,            1,           -1,      "50% 50% 80% 80%",  't' }, 
+	/* app_id             title       tags mask     isfloating   monitor  floatpos            scratchkey  isterm   noswallow          */
+	{ "foot",             NULL,       0,            0,           -1,      NULL,                0,         1,       0    }, 
+	{ "nwg-look",         NULL,       0,            1,           -1,      "50% 50% -1h -1w ",  0,         0,       0    }, 
+	{ "firefox",          NULL,       1 << 1,       0,           -1,      NULL,                0,         0,       0    }, 
+	{ "spterm",           NULL,       0,            1,           -1,      "50% 50% 80% 80%",  't',        0,       0    }, 
 };
 
 /* layout(s) */
@@ -229,6 +233,8 @@ static const Key keys[] = {
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_Right,          rotatetags,     {.i = SHIFT_R} },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_space,       togglefloating,   {0} },
 	{ MODKEY,                    XKB_KEY_e,           togglefullscreen, {0} },
+	{ MODKEY,                    XKB_KEY_a,           toggleswallow,    {0} },
+	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_A,           toggleautoswallow,{0} },
 	{ MODKEY,                    XKB_KEY_0,           view,             {.ui = ~0} },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_0,           tag,              {.ui = ~0} },
 	TAGKEYS(                     XKB_KEY_1,           0),
