@@ -136,7 +136,7 @@ static const enum libinput_config_tap_button_map button_map		= LIBINPUT_CONFIG_T
 
 /* commands */
 static const char *termcmd[]		= { "foot", NULL };
-static const char *menucmd[]		= { "wmenu-run", NULL };
+static const char *menucmd[]		= { "menucmd", NULL };
 static const char *webcmd[]			= { "firefox", NULL };
 static const char *togglebarcmd[]	= { "pkill", "-SIGUSR1", "-x", "waybar", NULL };
 

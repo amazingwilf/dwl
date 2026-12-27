@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+wmenu-run \
+	-f "Noto Sans 14" \
+	-N "#181818" \
+	-n "#bbbbbb" \
+	-S "#003377" \
+	-s "#eeeeee" \
+	-p "Run: " \
+	-M "#aa0000" \
+	-m "#eeeeee" \
+	-l 10
