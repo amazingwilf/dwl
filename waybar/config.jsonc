@@ -1,0 +1,86 @@
+{
+	"layer": "top",	
+	"position": "top",
+    "height": 27,
+
+
+    "modules-left": ["dwl/tags", 
+		"dwl/window#layout"
+	],
+    
+	"modules-center": [
+		"dwl/window"
+
+	],
+
+    "modules-right": [  
+		"clock" 
+	],
+
+
+	"dwl/tags": {
+		"num-tags": 9,
+        "hide-vacant": false,
+		"on-click": "activate",
+		"on-click-right": "toggle",
+        "format": "{index}" 
+	},
+
+	"dwl/window#layout": {
+		"format": "{layout}",
+    	"tooltip": false,
+    	"hide-empty": false,
+    	"icon": false
+
+
+	},
+
+	"dwl/window": {
+    	"format": "{}",
+    	"max-length": 150,
+		"icon": true,
+		"icon-size": 20
+	},
+
+    "clock": {
+        "format": "{:%A, :%R}",
+        "interval": 30
+	},
+    
+    "battery": {
+        "bat": "BAT0",
+        "states": {
+              "full": 99,
+              "good": 98,
+              "normal": 98,
+              "warning": 20,
+              "critical": 20
+	},
+
+        "format": "{icon}   {capacity}%",
+        "format-good": "{icon}   {capacity}%", 
+        "format-full": "   {capacity}%",
+        "format-icons": ["", "", "", "", ""],
+        "interval": 30
+	},
+
+	"backlight": {
+    	"device": "intel_backlight",
+    	"format": "{icon}   {percent}%  ",
+    	"format-icons": ["󰃞","󰃟","󰃝","󰃠"],
+    	"interval": 60
+	},
+
+
+    "pulseaudio": {
+        "format": "{icon}   {volume}%  ",
+        "format-bluetooth": "  {volume}%  ",
+        "format-muted":"婢  Mute  ",
+        "interval": 60,
+		"on-click-right": "wpctl set-mute @DEFAULT_SINK@ toggle",
+        "format-icons": {
+        "default": [""]
+		},
+	}
+
+}

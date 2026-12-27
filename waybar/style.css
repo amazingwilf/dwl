@@ -1,0 +1,98 @@
+@define-color black   #181818;
+@define-color white1  #abb2bf;
+@define-color white2  #dedede;
+@define-color accent  #003377;
+@define-color blue    #61afef;
+@define-color magenta #c678dd;
+@define-color red     #f16372;
+@define-color yellow  #ecbe78;
+@define-color green   #8cc570;
+@define-color cyan    #17b9c4;
+@define-color gray    #525d6f;
+
+
+
+* {
+    font-family: "NotoSans Nerd Font";
+    font-size: 20px;
+	font-weight: 300;
+}
+
+
+window#waybar { 
+    /* background-color: #003377;  */
+    color: @white1;    
+}
+
+
+.modules-left {
+	background-color: @black;
+	padding: 0px 0px 0px 0px;
+}
+
+
+.modules-right {
+	background-color: @black;
+	padding: 0px 5px 0px 0px;
+}
+
+
+#tags {
+}
+
+#tags button {
+	padding: 0px 11px 0px 11px; 
+ 	min-width: 1px;
+	color: @cyan;
+}
+
+
+#tags button.empty {
+	color: @gray;
+}
+
+#tags button.occupied {
+	color: @cyan;
+}
+
+#tags button.focused { 
+	border-radius: 5px;
+	padding: 0px 11px 0px 11px; 
+	background-color: @accent;
+	font-weight: 600;
+	color: @white2;
+}
+
+
+
+#window.layout label {
+	padding: 0px 5px 0px 5px; 
+	font-family: "DWM Layout Glyphs";
+    font-size: 22px;
+	font-weight: 900;
+	color: @yellow;
+}
+
+
+#window {
+	 color: @white2;
+     padding: 0px 10px 0px 10px;
+}
+
+
+/* window#waybar.empty #window { */
+/* 	background-color: transparent; */
+/* 	color: transparent; */
+/* } */
+
+
+/* window#waybar.empty { */
+/* 	background-color: #323232; */
+/* } */
+
+
+
+#clock {
+	margin: 0px 15px 0px 15px;
+	color: @blue;
+}
