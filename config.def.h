@@ -58,8 +58,9 @@ static int log_level = WLR_ERROR;
 
 /* Autostart */
 static const char *const autostart[] = {
-	"swaybg", "-i", "/usr/share/backgrounds/image36.png", "-m", "fill", NULL,
+	// "swaybg", "-i", "/usr/share/wallpapers/image24.png", "-m", "fill", NULL,
 	"waybar", NULL,
+	"dms", "run", NULL,
 	NULL /* terminate */
 };
 
@@ -93,7 +94,7 @@ static const Layout layouts[] = {
 
 static const MonitorRule monrules[] = {
    /* name		mfact 	nmaster	scale	layout			rotate/reflect					x	y */
-	{ NULL,		0.50f,	1,		2.5,	&layouts[0],	WL_OUTPUT_TRANSFORM_NORMAL,		-1,	-1 },
+	{ NULL,		0.50f,	1,		2.0,	&layouts[0],	WL_OUTPUT_TRANSFORM_NORMAL,		-1,	-1 },
 };
 
 /* keyboard */
@@ -139,14 +140,30 @@ static const char *termcmd[]		= { "foot", NULL };
 static const char *menucmd[]		= { "menucmd", NULL };
 static const char *webcmd[]			= { "firefox", NULL };
 static const char *togglebarcmd[]	= { "pkill", "-SIGUSR1", "-x", "waybar", NULL };
+static const char *spotify[]		= { "run-spotify.sh", NULL };
 
-static const char *sptermcmd[] = { "t", "foot", "-a", "spterm", NULL };
+static const char *blup[]	= { "blup.sh", NULL };
+static const char *bldown[]	= { "bldown.sh", NULL };
+
+
+static const char *spotlight[]		= { "dms", "ipc", "call", "spotlight-bar", "toggle", NULL };
+static const char *wpaper[]			= { "dms", "ipc", "call", "dash", "toggle", "wallpaper", NULL };
+static const char *pmenu[]			= { "dms", "ipc", "call", "powermenu", "toggle", NULL };
+
+static const char *sptermcmd[] 		= { "t", "foot", "-a", "spterm", NULL };
 
 static const Key keys[] = {
 	{ MOD,			XKB_KEY_space,		spawn,				{.v = menucmd} },
 	{ MOD,			XKB_KEY_Return,		spawn,				{.v = termcmd} },
 	{ MOD,			XKB_KEY_w,			spawn,				{.v = webcmd } },
+	{ MOD,			XKB_KEY_p,			spawn,				{.v = spotlight } },
+	{ MOD,			XKB_KEY_s,			spawn,				{.v = spotify } },
+	{ MOD|SFT,		XKB_KEY_w,			spawn,				{.v = wpaper } },
+	{ MOD|SFT,		XKB_KEY_x,			spawn,				{.v = pmenu } },
 
+	{ 0,			XKB_KEY_XF86MonBrightnessUp,			spawn,				{.v = blup } },
+	{ 0,			XKB_KEY_XF86MonBrightnessDown,			spawn,				{.v = bldown } },
+	
 	{ MOD,			XKB_KEY_grave,		togglescratch,		{.v = sptermcmd } },
 
 	{ MOD,			XKB_KEY_j,			focusstack,			{.i = +1} },
